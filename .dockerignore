@@ -6,3 +6,4 @@
 **/*.db
 Configs/appsettings.json
 Configs/appsettings.*.local.json
+Configs/pinterest.json

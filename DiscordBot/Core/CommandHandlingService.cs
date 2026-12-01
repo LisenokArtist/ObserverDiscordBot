@@ -2,6 +2,7 @@
 using Discord.WebSocket;
 using DiscordBot.Core.DiscordNetExtensions;
 using DiscordBot.Modules;
+using DiscordBot.Modules.Pinterest;
 using SQLite;
 using System.Reflection;
 
@@ -13,22 +14,25 @@ namespace DiscordBot.Core
         internal readonly InteractionServiceExtended _commands;
         internal readonly IServiceProvider _services;
         internal readonly SQLiteConnection _sqlite;
+        private readonly PinterestOptions _pinterest;
 
         public CommandHandlingService(
             SQLiteConnection sqlite,
             DiscordSocketClient client,
             InteractionServiceExtended commands,
-            IServiceProvider services)
+            IServiceProvider services,
+            PinterestOptions pinterest)
         {
             _sqlite = sqlite;
             _client = client;
             _commands = commands;
             _services = services;
+            _pinterest = pinterest;
         }
 
         public async Task InitializeAsync()
         {
-            new ModuleHost(_client, _sqlite, _commands).Start();
+            new ModuleHost(_client, _sqlite, _commands, _pinterest).Start();
 
             await _commands.AddModulesAsync(Assembly.GetEntryAssembly(), _services);
 

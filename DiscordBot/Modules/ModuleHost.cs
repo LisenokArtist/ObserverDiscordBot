@@ -15,15 +15,18 @@ namespace DiscordBot.Modules
         private readonly DiscordSocketClient _client;
         private readonly SQLiteConnection _sqlite;
         private readonly InteractionServiceExtended _commands;
+        private readonly PinterestOptions _pinterest;
 
         public ModuleHost(
             DiscordSocketClient client,
             SQLiteConnection sqlite,
-            InteractionServiceExtended commands)
+            InteractionServiceExtended commands,
+            PinterestOptions pinterest)
         {
             _client = client;
             _sqlite = sqlite;
             _commands = commands;
+            _pinterest = pinterest;
         }
 
         public void Start()
@@ -34,27 +37,27 @@ namespace DiscordBot.Modules
 
         private void EnsureMonitor()
         {
-            if (HasController<MonitorDBController>())
+            if (HasRepository<MonitorRepository>())
                 return;
 
-            var controller = new MonitorDBController(_sqlite);
-            var module = new MonitorModule(_client, controller);
-            _commands.AddDiscordModule(module, controller);
+            var repository = new MonitorRepository(_sqlite);
+            var module = new MonitorModule(_client, repository);
+            _commands.AddDiscordModule(module, repository);
         }
 
         private void EnsurePinterest()
         {
-            if (HasController<PinterestDBController>())
+            if (HasRepository<PinterestRepository>())
                 return;
 
-            var controller = new PinterestDBController(_sqlite);
-            var module = new PinterestModule(_client, controller);
-            _commands.AddDiscordModule(module, controller);
+            var repository = new PinterestRepository(_sqlite);
+            var module = new PinterestModule(_client, repository, _pinterest);
+            _commands.AddDiscordModule(module, repository);
         }
 
-        private bool HasController<TController>()
+        private bool HasRepository<TRepository>()
         {
-            return _commands.DiscordModules.Any(pair => pair.Value is TController);
+            return _commands.DiscordModules.Any(pair => pair.Value is TRepository);
         }
     }
 }

@@ -18,14 +18,14 @@ namespace DiscordBotTests
             {
                 GatewayIntents = GatewayIntents.Guilds
             });
-            var commands = new InteractionServiceExtended(client, sqlite);
-            var host = new ModuleHost(client, sqlite, commands);
+            var commands = new InteractionServiceExtended(client);
+            var host = new ModuleHost(client, sqlite, commands, new PinterestOptions(false));
 
             host.Start();
             host.Start();
 
-            Assert.That(commands.GetController<MonitorDBController>(), Is.Not.Null);
-            Assert.That(commands.GetController<PinterestDBController>(), Is.Not.Null);
+            Assert.That(commands.GetRepository<MonitorRepository>(), Is.Not.Null);
+            Assert.That(commands.GetRepository<PinterestRepository>(), Is.Not.Null);
             Assert.That(commands.DiscordModules, Has.Count.EqualTo(2));
         }
     }

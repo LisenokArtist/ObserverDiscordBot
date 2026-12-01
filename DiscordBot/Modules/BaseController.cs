@@ -70,7 +70,7 @@ namespace DiscordBot.Modules
         }
     }
 
-    public class BaseController : IController
+    public class BaseController
     {
         internal SQLiteConnection _connection { get; set; }
 

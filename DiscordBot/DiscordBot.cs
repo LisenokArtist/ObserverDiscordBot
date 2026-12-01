@@ -3,6 +3,7 @@ using Discord.Interactions;
 using Discord.WebSocket;
 using DiscordBot.Core;
 using DiscordBot.Core.DiscordNetExtensions;
+using DiscordBot.Modules.Pinterest;
 using DiscordBot.Sessions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -14,12 +15,6 @@ namespace DiscordBot
 {
     public class DiscordBot : IAsyncDisposable
     {
-        #region SQL
-        public SQLiteConnection Connection { get; private set; }
-        private DateTime? _connectedDate;
-        public DateTime? ConnectedDate { get { return _connectedDate; } }
-        #endregion
-
         public DiscordSocketClient Client { get; private set; }
         public InteractionService Commands { get; private set; }
         private readonly ServiceProvider _services;
@@ -30,7 +25,6 @@ namespace DiscordBot
 
         public DiscordBot()
         {
-            Connection = new SQLiteConnection(new SQLiteConnectionString(Path.Combine(Environment.CurrentDirectory, "DataBase.db")));
             var discordSession = new DiscordPlatformSession(GetToken());
             _sessionHost = new SessionHost(CreateSessions(discordSession));
             _services = ConfigureServices(discordSession);
@@ -50,11 +44,11 @@ namespace DiscordBot
         private ServiceProvider ConfigureServices(DiscordPlatformSession discordSession)
         {
             return new ServiceCollection()
+                .AddSingleton(PinterestOptions.Load(FindConfigsDirectory()))
                 .AddSingleton(x => new SQLiteConnection(new SQLiteConnectionString(Path.Combine(Environment.CurrentDirectory, "NewDataBase.db"))))
                 .AddSingleton(discordSession.Client)
                 .AddSingleton(x => new InteractionServiceExtended(
-                    x.GetRequiredService<DiscordSocketClient>(),
-                    x.GetRequiredService<SQLiteConnection>()))
+                    x.GetRequiredService<DiscordSocketClient>()))
                 .AddSingleton<CommandHandlingService>()
                 .BuildServiceProvider();
         }
@@ -103,7 +97,6 @@ namespace DiscordBot
             IsDisposed = true;
             _shutdown.Cancel();
             await _sessionHost.StopAsync();
-            Connection.Dispose();
             await _services.DisposeAsync();
             _shutdown.Dispose();
         }

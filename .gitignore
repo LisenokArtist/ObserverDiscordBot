@@ -366,6 +366,7 @@ PLAN.md
 # Рабочие конфиги с секретами. Примеры (*.example.json) остаются в репозитории.
 Configs/appsettings.json
 Configs/appsettings.*.local.json
+Configs/pinterest.json
 
 # База SQLite контейнера
 data/

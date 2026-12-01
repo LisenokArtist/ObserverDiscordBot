@@ -7,9 +7,9 @@ namespace DiscordBot.Entities
     {
         public int ActivityId { get; set; }
 
-        public int UserId { get; set; }
+        public string UserId { get; set; } = string.Empty;
 
-        public TimeSpan ActivityTime { get; set; }
+        public long ActivitySeconds { get; set; }
 
         public DateTime? LastActivityTime { get; set;}
     }

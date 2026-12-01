@@ -8,10 +8,12 @@ namespace DiscordBot.Modules.Pinterest
     /// </summary>
     public class PinterestModule : DiscordModuleBase
     {
-        internal PinterestDBController Controller { get { return (PinterestDBController)_controller; } }
+        internal PinterestRepository Repository { get { return (PinterestRepository)_controller; } }
+        private readonly PinterestOptions _options;
 
-        public PinterestModule(DiscordSocketClient client, PinterestDBController controller) : base(client, controller)
+        public PinterestModule(DiscordSocketClient client, PinterestRepository repository, PinterestOptions options) : base(client, repository)
         {
+            _options = options;
             _client.MessageReceived += MessageReceived;
         }
 
@@ -19,6 +21,9 @@ namespace DiscordBot.Modules.Pinterest
         {
             if (message.Channel is SocketDMChannel)
             {
+                if (!_options.AutoParseIncomingMessages)
+                    return;
+
                 try
                 {
                     await TryReplyInDirectMessage(message);
@@ -33,7 +38,7 @@ namespace DiscordBot.Modules.Pinterest
             var channel = message.Channel as SocketGuildChannel;
             if (channel == null) return;
 
-            var settings = Controller.GetSettings(channel.Guild.Id);
+            var settings = Repository.GetSettings(channel.Guild.Id);
             if (settings == null) return;
 
             if (settings.AllowAutoModifyMessages)
@@ -60,28 +65,9 @@ namespace DiscordBot.Modules.Pinterest
             if (message.Author.IsBot || string.IsNullOrWhiteSpace(message.Content))
                 return;
 
-            var links = ExtractDirectMessagePinLinks(message.Content).ToList();
-            if (links.Count == 0)
+            var text = await PinterestParser.FormatReplyAsync(message.Content);
+            if (text == null)
                 return;
-
-            var media = new List<string>();
-            foreach (var link in links)
-            {
-                try
-                {
-                    var parsed = await PinterestInteractionModule.GetContentFromPin(link);
-                    if (!string.IsNullOrEmpty(parsed))
-                        media.Add(parsed);
-                }
-                catch (Exception ex)
-                {
-                    Console.WriteLine(ex);
-                }
-            }
-
-            var text = media.Count > 0
-                ? string.Join(Environment.NewLine, media)
-                : "Не удалось разобрать ссылку Pinterest.";
 
             await message.Channel.SendMessageAsync(
                 text: text,
@@ -89,28 +75,12 @@ namespace DiscordBot.Modules.Pinterest
         }
 
         #region Статичные
-        /// <summary>
-        /// Ссылки на пин в тексте личного сообщения: pin.it и /pin/{id}, со схемой и без неё.
-        /// </summary>
-        public static IEnumerable<string> ExtractDirectMessagePinLinks(string text)
-        {
-            if (string.IsNullOrWhiteSpace(text))
-                return Enumerable.Empty<string>();
-
-            const string pattern = @"(?<![\w-])(?:https?://)?(?:[\w-]+\.)*pinterest\.[^\s/]+/pin/\d+/?|(?<![\w-])(?:https?://)?pin\.it/[\w-]+";
-            return Regex.Matches(text, pattern, RegexOptions.IgnoreCase)
-                .Select(match => match.Value.StartsWith("http", StringComparison.OrdinalIgnoreCase)
-                    ? match.Value
-                    : "https://" + match.Value)
-                .Distinct();
-        }
-
         public static async Task<IEnumerable<string>> ModifyPinterestLinks(IEnumerable<string> urls)
         {
             var result = new List<string>();
             foreach (var url in urls)
             {
-                var pin = await PinterestInteractionModule.GetContentFromPin(url);
+                var pin = await PinterestParser.GetContentFromPin(url);
                 if (pin != string.Empty)
                     result.Add(pin);
             }

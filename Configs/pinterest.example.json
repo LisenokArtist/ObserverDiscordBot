@@ -1,0 +1,8 @@
+{
+  // Скопируйте этот файл в pinterest.json.
+  // pinterest.json не коммитится. Контейнер читает его из папки Configs.
+  // AutoParseIncomingMessages — разбирать ссылки Pinterest в сообщении боту, если это не slash-команда.
+  // Команда /pin работает при любом значении и отвечает там, где её вызвали.
+  // Настройка сервера /pin-autoparse этим файлом не управляется.
+  "AutoParseIncomingMessages": false
+}

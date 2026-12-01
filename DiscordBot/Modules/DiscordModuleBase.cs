@@ -1,9 +1,8 @@
 ﻿using Discord.WebSocket;
-using DiscordBot.Interfaces;
 
 namespace DiscordBot.Modules
 {
-    public class DiscordModuleBase : IDiscordModule
+    public class DiscordModuleBase
     {
         internal readonly DiscordSocketClient _client;
         internal readonly BaseController _controller;

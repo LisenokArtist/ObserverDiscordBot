@@ -1,5 +1,3 @@
-﻿using Discord.Interactions;
-using Discord.WebSocket;
 using DiscordBot.Entities.Monitor;
 using SQLite;
 
@@ -23,7 +21,7 @@ namespace DiscordBot.Modules.Monitor
         }
     }
 
-    public class MonitorDBController(SQLiteConnection connection)
+    public class MonitorRepository(SQLiteConnection connection)
                 : BaseController<MonitorChannelModel, MonitorReportToChannelModel>(connection)
     {
         #region События
@@ -38,7 +36,8 @@ namespace DiscordBot.Modules.Monitor
         /// <returns>Канал</returns>
         public MonitorChannelModel? GetChannelById(ulong channelId)
         {
-            return _connection.Table<MonitorChannelModel>().SingleOrDefault(x => x.ChannelId == channelId.ToString());
+            var id = channelId.ToString();
+            return _connection.Table<MonitorChannelModel>().SingleOrDefault(x => x.ChannelId == id);
         }
 
         /// <summary>
@@ -48,14 +47,13 @@ namespace DiscordBot.Modules.Monitor
         /// <returns>Список каналов</returns>
         public IEnumerable<MonitorChannelModel> GetChannelsByIds(IEnumerable<ulong> channelIds)
         {
-            var query = $"select * from \"{GetLoggedChannelsTableName()}\" where \"{nameof(MonitorChannelModel.ChannelId)}\" in ({String.Join(',', channelIds.Select(x => x.ToString()))})";
-            var result = _connection.Query<MonitorChannelModel>(query).AsEnumerable();
-            if (result.Count() > 0)
-                return result;
+            var ids = channelIds.Select(id => id.ToString()).ToArray();
+            if (ids.Length == 0)
+                return [];
 
-            return Enumerable.Empty<MonitorChannelModel>();
+            return QueryByChannelIds(ids);
         }
-        
+
         /// <summary>
         /// Возвращает список каналов, принадлежащие указанному серверу
         /// </summary>
@@ -63,16 +61,13 @@ namespace DiscordBot.Modules.Monitor
         /// <returns>Список каналов</returns>
         public IEnumerable<MonitorChannelModel> GetChannelsByGuildId(ulong guildId)
         {
-            var query = $"select * from \"{GetLoggedChannelsTableName()}\" where \"{nameof(MonitorChannelModel.GuildId)}\" == {guildId}";
-            var result = _connection.Query<MonitorChannelModel>(query).AsEnumerable();
-            if (result.Count() > 0)
-                return result;
-            return Enumerable.Empty<MonitorChannelModel>();
+            var guild = guildId.ToString();
+            return _connection.Table<MonitorChannelModel>().Where(row => row.GuildId == guild).ToList();
         }
         #endregion
 
         #region Манипулятивные методы
-        
+
         #region MessageLoggerChannelModel
         /// <summary>
         /// Добавляет запись в базу данных
@@ -150,16 +145,18 @@ namespace DiscordBot.Modules.Monitor
         /// <returns>Число удаленных записей</returns>
         public int RemoveAllByChannelIds(IEnumerable<string> channelIds, bool fireEvent = true)
         {
-            if (channelIds.Count() == 0) return 0;
+            var ids = channelIds.ToArray();
+            if (ids.Length == 0) return 0;
 
-            var query = $"delete from \"{GetLoggedChannelsTableName()}\" where \"{nameof(MonitorChannelModel.ChannelId)}\" in ({String.Join(',', channelIds)})";
-            var countChanges = _connection.Execute(query);
+            var countChanges = _connection.Execute(
+                $"delete from \"{GetLoggedChannelsTableName()}\" where \"{nameof(MonitorChannelModel.ChannelId)}\" in ({Placeholders(ids.Length)})",
+                ids.Cast<object>().ToArray());
 
             TryFireOnTableChanged(fireEvent, countChanges);
 
             return countChanges;
         }
-        
+
         /// <summary>
         /// Совмещает операции добавления, обновления и удаления, вызывая событие OnTableChanged один раз
         /// </summary>
@@ -184,25 +181,25 @@ namespace DiscordBot.Modules.Monitor
         #endregion
 
         #region MessageLoggerLoggedToChannelModel
-        public void ChangeChannelToLog(SocketInteractionContext context, SocketTextChannel? channel,
+        public void SetReportChannel(ulong guildId, ulong? channelId, string? channelName,
             out int countAdded, out int countUpdated, out int countRemoved)
         {
             countAdded = 0;
             countUpdated = 0;
             countRemoved = 0;
 
-            if (channel == null)
+            if (channelId == null)
             {
-                countRemoved = RemoveLoggedToChannelByGuildId(context.Guild.Id, false);
+                countRemoved = RemoveLoggedToChannelByGuildId(guildId, false);
             }
             else
             {
-                var channelLoggedTo = GetLoggedToChannel(channel.Guild.Id);
+                var channelLoggedTo = GetLoggedToChannel(guildId);
 
                 if (channelLoggedTo != null)
                 {
-                    channelLoggedTo.ChannelId = channel.Id.ToString();
-                    channelLoggedTo.ChannelName = channel.Name;
+                    channelLoggedTo.ChannelId = channelId.Value.ToString();
+                    channelLoggedTo.ChannelName = channelName ?? string.Empty;
 
                     countUpdated = _connection.Update(channelLoggedTo);
                 }
@@ -210,9 +207,9 @@ namespace DiscordBot.Modules.Monitor
                 {
                     var newInstance = new MonitorReportToChannelModel()
                     {
-                        GuildId = channel.Guild.Id.ToString(),
-                        ChannelId = channel.Id.ToString(),
-                        ChannelName = channel.Name,
+                        GuildId = guildId.ToString(),
+                        ChannelId = channelId.Value.ToString(),
+                        ChannelName = channelName ?? string.Empty,
                     };
                     countAdded = _connection.Insert(newInstance);
                 }
@@ -228,18 +225,29 @@ namespace DiscordBot.Modules.Monitor
         /// <returns>Канал</returns>
         public MonitorReportToChannelModel? GetLoggedToChannel(ulong guildId)
         {
-            var query = $"select * from \"{GetLoggedToChannelTableName()}\" where \"{nameof(MonitorReportToChannelModel.GuildId)}\" == {guildId}";
-            var result = _connection.Query<MonitorReportToChannelModel>(query).FirstOrDefault();
-            return result;
+            var guild = guildId.ToString();
+            return _connection.Table<MonitorReportToChannelModel>()
+                .Where(row => row.GuildId == guild)
+                .FirstOrDefault();
         }
         #endregion
         #endregion
 
         #region Приватные
+        private List<MonitorChannelModel> QueryByChannelIds(string[] ids)
+        {
+            return _connection.Query<MonitorChannelModel>(
+                $"select * from \"{GetLoggedChannelsTableName()}\" where \"{nameof(MonitorChannelModel.ChannelId)}\" in ({Placeholders(ids.Length)})",
+                ids.Cast<object>().ToArray());
+        }
+
+        private static string Placeholders(int count) => string.Join(", ", Enumerable.Repeat("?", count));
+
         private int RemoveLoggedToChannelByGuildId(ulong guildId, bool fireEvent = true)
         {
-            var query = $"delete from \"{GetLoggedToChannelTableName()}\" where \"{nameof(MonitorReportToChannelModel.GuildId)}\" == {guildId}";
-            var countChanges = _connection.Execute(query);
+            var countChanges = _connection.Execute(
+                $"delete from \"{GetLoggedToChannelTableName()}\" where \"{nameof(MonitorReportToChannelModel.GuildId)}\" = ?",
+                guildId.ToString());
 
             TryFireOnTableChanged(fireEvent, countChanges);
 

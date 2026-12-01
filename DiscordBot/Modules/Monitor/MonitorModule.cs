@@ -8,9 +8,9 @@ namespace DiscordBot.Modules.Monitor
     /// </summary>
     public class MonitorModule : DiscordModuleBase
     {
-        internal MonitorDBController Controller { get { return (MonitorDBController)_controller; } }
+        internal MonitorRepository Repository { get { return (MonitorRepository)_controller; } }
 
-        public MonitorModule(DiscordSocketClient client, MonitorDBController controller) : base(client, controller)
+        public MonitorModule(DiscordSocketClient client, MonitorRepository repository) : base(client, repository)
         {
             _client.MessageDeleted += MessageDeleted;
             _client.MessagesBulkDeleted += MessagesBulkDeleted;
@@ -69,7 +69,7 @@ namespace DiscordBot.Modules.Monitor
             if (guild == null) return false;
 
             //Проверим, можем ли отправить ответ в канал для ответов
-            var channelToResponse = Controller.GetLoggedToChannel(guild.Id);
+            var channelToResponse = Repository.GetLoggedToChannel(guild.Id);
             if (channelToResponse == null) return false;
 
             //Получим из гилды нужную сущность канала

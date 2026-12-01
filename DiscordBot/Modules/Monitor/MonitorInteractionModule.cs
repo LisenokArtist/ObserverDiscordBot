@@ -7,11 +7,11 @@ namespace DiscordBot.Modules.Monitor
 {
     public class MonitorInteractionModule : InteractionModuleBase<SocketInteractionContext>
     {
-        private readonly MonitorDBController _controller;
+        private readonly MonitorRepository _repository;
 
         public MonitorInteractionModule(CommandHandlingService handler)
         {
-            _controller = handler._commands.GetController<MonitorDBController>();
+            _repository = handler._commands.GetRepository<MonitorRepository>();
         }
 
         #region Команды
@@ -29,7 +29,7 @@ namespace DiscordBot.Modules.Monitor
                 GetSocketGuildChannels(exclude),
                 out toInsert, out toUpdate, out toRemove);
 
-            _controller.Change(
+            _repository.Change(
                 toInsert.Select(x => new MonitorChannelsToManipulate(x.Guild.Id, x.Id, x.Name)),
                 toUpdate.Select(x => new MonitorChannelsToManipulate(x.Guild.Id, x.Id, x.Name)),
                 toRemove.Select(x => new MonitorChannelsToManipulate(x.Guild.Id, x.Id)), 
@@ -54,7 +54,7 @@ namespace DiscordBot.Modules.Monitor
         [SlashCommand(name: "monitor-channel-responses", description: "Выводит информацию об изменениях сообщений в отслеживаемых каналах")]
         public async Task MonitorChannelResponses(SocketTextChannel? channel)
         {
-            _controller.ChangeChannelToLog(Context, channel,
+            _repository.SetReportChannel(Context.Guild.Id, channel?.Id, channel?.Name,
                 out int countAdded, out int countUpdated, out int countRemoved);
             var sum = countAdded + countUpdated + countRemoved;
             if (sum > 0)
@@ -76,7 +76,7 @@ namespace DiscordBot.Modules.Monitor
         private EmbedBuilder GetBuilderLoggedChannelsList()
         {
             var guildId = Context.Guild.Id;
-            var channelsToLogged = _controller.GetChannelsByGuildId(guildId);
+            var channelsToLogged = _repository.GetChannelsByGuildId(guildId);
             var channels = Context.Guild.Channels.Where(x => channelsToLogged.Any(y => x.Id.ToString() == y.ChannelId));
             var mentions = channels.Select(x => ((SocketTextChannel)x).Mention ?? $"<#{x.Id}>");
 
@@ -114,7 +114,7 @@ namespace DiscordBot.Modules.Monitor
             mergedCollection = mergedCollection.DistinctBy(x => x.Value).ToList();
 
             //Ранжируем результат по категориям
-            var existedRecords = _controller.GetChannelsByIds(mergedCollection.Select(x => x.Value.Id));
+            var existedRecords = _repository.GetChannelsByIds(mergedCollection.Select(x => x.Value.Id));
 
             var toRemove_ = mergedCollection
                 .Where(x => x.Key == "exclude");
