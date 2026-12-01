@@ -100,34 +100,13 @@ namespace DiscordBot
 
         private static IConfiguration LoadConfiguration()
         {
-            var configsDirectory = FindConfigsDirectory();
-            var configurationBuilder = new ConfigurationBuilder()
-                .SetBasePath(configsDirectory)
-                .AddJsonFile("appsettings.json", optional: false, reloadOnChange: false);
-
-#if DEBUG
-            if (DevelopmentTokenIsSet(configsDirectory))
-                configurationBuilder.AddJsonFile("appsettings.Development.json", optional: true, reloadOnChange: false);
-#endif
-
-            var configuration = configurationBuilder
+            var configuration = new ConfigurationBuilder()
+                .SetBasePath(FindConfigsDirectory())
+                .AddJsonFile("appsettings.json", optional: false, reloadOnChange: false)
                 .AddUserSecrets(Assembly.GetExecutingAssembly(), optional: true)
                 .Build();
 
             return configuration;
-        }
-
-        private static bool DevelopmentTokenIsSet(string configsDirectory)
-        {
-            var path = Path.Combine(configsDirectory, "appsettings.Development.json");
-            if (!File.Exists(path))
-                return false;
-
-            var token = new ConfigurationBuilder()
-                .AddJsonFile(path, optional: false)
-                .Build()["DiscordConfigurationsDebug:Token"];
-
-            return !string.IsNullOrWhiteSpace(token);
         }
 
         private static string FindConfigsDirectory()

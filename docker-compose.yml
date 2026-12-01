@@ -1,0 +1,9 @@
+services:
+  observer-bot:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    volumes:
+      - ./Configs:/app/Configs:ro
+      - ./data:/data

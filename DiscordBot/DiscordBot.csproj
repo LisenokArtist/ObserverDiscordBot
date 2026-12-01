@@ -10,7 +10,6 @@
 
   <ItemGroup>
     <Content Include="..\Configs\appsettings.json" Link="Configs\appsettings.json" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\Configs\appsettings.json')" />
-    <Content Include="..\Configs\appsettings.Development.json" Link="Configs\appsettings.Development.json" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\Configs\appsettings.Development.json')" />
   </ItemGroup>
 
   <ItemGroup>

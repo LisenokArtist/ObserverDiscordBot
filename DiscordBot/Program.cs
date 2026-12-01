@@ -10,7 +10,8 @@
             {
                 using (DiscordBot = new DiscordBot())
                 {
-                    while (!DiscordBot.IsDisposed) { }
+                    while (!DiscordBot.IsDisposed)
+                        await Task.Delay(TimeSpan.FromSeconds(1));
                 }
             }
             catch (Exception ex)
