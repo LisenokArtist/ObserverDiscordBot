@@ -1,16 +1,18 @@
 ﻿using Discord;
-using Discord.WebSocket;
-using Microsoft.Extensions.Configuration;
-using System.Reflection;
-using SQLite;
 using Discord.Interactions;
-using Microsoft.Extensions.DependencyInjection;
+using Discord.WebSocket;
 using DiscordBot.Core;
 using DiscordBot.Core.DiscordNetExtensions;
+using DiscordBot.Sessions;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using SQLite;
+using System.Reflection;
+using System.Runtime.InteropServices;
 
 namespace DiscordBot
 {
-    public class DiscordBot : IDisposable
+    public class DiscordBot : IAsyncDisposable
     {
         #region SQL
         public SQLiteConnection Connection { get; private set; }
@@ -20,93 +22,101 @@ namespace DiscordBot
 
         public DiscordSocketClient Client { get; private set; }
         public InteractionService Commands { get; private set; }
-        private ServiceProvider _services;
-
-        private readonly DiscordSocketConfig _config = new DiscordSocketConfig
-        {
-            MessageCacheSize = 100,
-            AlwaysDownloadUsers = true,
-            HandlerTimeout = 10000,
-            LogLevel = LogSeverity.Info,
-            GatewayIntents = GatewayIntents.All,
-        };
+        private readonly ServiceProvider _services;
+        private readonly SessionHost _sessionHost;
+        private readonly CancellationTokenSource _shutdown = new();
 
         public bool IsDisposed { get; private set; }
 
-        #region Contructor
         public DiscordBot()
         {
-            InitializeDataBase();
-            InitializeAsync();
+            Connection = new SQLiteConnection(new SQLiteConnectionString(Path.Combine(Environment.CurrentDirectory, "DataBase.db")));
+            var discordSession = new DiscordPlatformSession(GetToken());
+            _sessionHost = new SessionHost(CreateSessions(discordSession));
+            _services = ConfigureServices(discordSession);
+            Client = discordSession.Client;
+            Commands = _services.GetRequiredService<InteractionServiceExtended>();
         }
 
-        private ServiceProvider ConfigureServices()
+        /// <summary>
+        /// Список сессий одного процесса. Следующая платформа добавляется сюда же
+        /// и начинает получать те же <see cref="AppNotice"/>.
+        /// </summary>
+        private static IReadOnlyList<IPlatformSession> CreateSessions(DiscordPlatformSession discordSession)
+        {
+            return [discordSession];
+        }
+
+        private ServiceProvider ConfigureServices(DiscordPlatformSession discordSession)
         {
             return new ServiceCollection()
                 .AddSingleton(x => new SQLiteConnection(new SQLiteConnectionString(Path.Combine(Environment.CurrentDirectory, "NewDataBase.db"))))
-                .AddSingleton(x => new DiscordSocketClient(_config))
+                .AddSingleton(discordSession.Client)
                 .AddSingleton(x => new InteractionServiceExtended(
-                    x.GetRequiredService<DiscordSocketClient>(), 
+                    x.GetRequiredService<DiscordSocketClient>(),
                     x.GetRequiredService<SQLiteConnection>()))
                 .AddSingleton<CommandHandlingService>()
                 .BuildServiceProvider();
         }
 
-        private void InitializeDataBase()
+        public async Task StartAsync(CancellationToken cancellationToken = default)
         {
-            Connection = new SQLiteConnection(new SQLiteConnectionString(Path.Combine(Environment.CurrentDirectory, "DataBase.db")));
-        }
-
-        private async Task InitializeAsync()
-        {
-            _services = ConfigureServices();
-            Client = _services.GetRequiredService<DiscordSocketClient>();
-            Commands = _services.GetRequiredService<InteractionServiceExtended>();
-
-            Client.Log += Client_Log;
-            Commands.Log += Client_Log;
-
+            Commands.Log += WriteCommandLog;
             Client.Ready += async () =>
             {
                 await Commands.RegisterCommandsGloballyAsync(deleteMissing: true);
             };
 
-            var token = GetToken();
-            await Client.LoginAsync(TokenType.Bot, token);
-            await Client.StartAsync();
+            await _sessionHost.StartAsync(cancellationToken);
             await _services.GetRequiredService<CommandHandlingService>().InitializeAsync();
         }
-        #endregion
 
-        private Task Client_Log(LogMessage arg)
+        public Task PublishAsync(AppNotice notice, CancellationToken cancellationToken = default)
         {
-            Console.WriteLine(arg.ToString());
+            return _sessionHost.PublishAsync(notice, cancellationToken);
+        }
+
+        public async Task WaitForShutdownAsync()
+        {
+            using var sigint = PosixSignalRegistration.Create(PosixSignal.SIGINT, _ => _shutdown.Cancel());
+            using var sigterm = PosixSignalRegistration.Create(PosixSignal.SIGTERM, _ => _shutdown.Cancel());
+            try
+            {
+                await Task.Delay(Timeout.Infinite, _shutdown.Token);
+            }
+            catch (OperationCanceledException) when (_shutdown.IsCancellationRequested)
+            {
+            }
+        }
+
+        private static Task WriteCommandLog(LogMessage message)
+        {
+            Console.WriteLine(message.ToString());
             return Task.CompletedTask;
         }
 
-        public async void Dispose()
+        public async ValueTask DisposeAsync()
         {
-            if (IsDisposed) return;
-
-            await Client.StopAsync();
-            Client.Dispose();
-            
-            Connection.Dispose();
+            if (IsDisposed)
+                return;
 
             IsDisposed = true;
+            _shutdown.Cancel();
+            await _sessionHost.StopAsync();
+            Connection.Dispose();
+            await _services.DisposeAsync();
+            _shutdown.Dispose();
         }
 
         private static readonly IConfiguration Configuration = LoadConfiguration();
 
         private static IConfiguration LoadConfiguration()
         {
-            var configuration = new ConfigurationBuilder()
+            return new ConfigurationBuilder()
                 .SetBasePath(FindConfigsDirectory())
                 .AddJsonFile("appsettings.json", optional: false, reloadOnChange: false)
                 .AddUserSecrets(Assembly.GetExecutingAssembly(), optional: true)
                 .Build();
-
-            return configuration;
         }
 
         private static string FindConfigsDirectory()

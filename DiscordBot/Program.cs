@@ -1,23 +1,38 @@
-﻿namespace DiscordBot
+﻿using DiscordBot.Sessions;
+
+namespace DiscordBot
 {
     public static class Program
     {
-        public static DiscordBot DiscordBot { get; private set; }
+        public static DiscordBot? DiscordBot { get; private set; }
 
         static async Task Main(string[] _)
         {
+            DiscordBot? bot = null;
             try
             {
-                using (DiscordBot = new DiscordBot())
-                {
-                    while (!DiscordBot.IsDisposed)
-                        await Task.Delay(TimeSpan.FromSeconds(1));
-                }
+                bot = new DiscordBot();
+                DiscordBot = bot;
+                await bot.StartAsync();
+                await bot.WaitForShutdownAsync();
             }
             catch (Exception ex)
             {
                 Console.WriteLine(ex.ToString());
-                DiscordBot.Dispose();
+                if (bot != null)
+                {
+                    await bot.PublishAsync(new AppNotice
+                    {
+                        Level = AppNoticeLevel.Error,
+                        Summary = "Бот остановился из-за ошибки",
+                        Detail = ex.Message
+                    });
+                }
+            }
+            finally
+            {
+                if (bot != null)
+                    await bot.DisposeAsync();
             }
         }
     }
