@@ -362,3 +362,8 @@ MigrationBackup/
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
 PLAN.md
+
+# Рабочие конфиги с секретами. Примеры (*.example.json) остаются в репозитории.
+Configs/appsettings.json
+Configs/appsettings.Development.json
+Configs/appsettings.*.local.json

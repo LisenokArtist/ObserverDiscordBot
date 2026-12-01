@@ -9,8 +9,14 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Content Include="..\Configs\appsettings.json" Link="Configs\appsettings.json" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\Configs\appsettings.json')" />
+    <Content Include="..\Configs\appsettings.Development.json" Link="Configs\appsettings.Development.json" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\Configs\appsettings.Development.json')" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Discord.Net" Version="3.17.1" />
     <PackageReference Include="HtmlAgilityPack" Version="1.11.72" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="9.0.2" />
     <PackageReference Include="Microsoft.Extensions.Configuration.UserSecrets" Version="9.0.2" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="9.0.2" />
     <PackageReference Include="sqlite-net-pcl" Version="1.9.172" />

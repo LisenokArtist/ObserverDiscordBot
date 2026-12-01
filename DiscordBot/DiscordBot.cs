@@ -96,23 +96,73 @@ namespace DiscordBot
             IsDisposed = true;
         }
 
-        private static readonly IConfigurationSection Secrets = ConfigurationBuilder();
+        private static readonly IConfiguration Configuration = LoadConfiguration();
 
-        private static IConfigurationSection ConfigurationBuilder()
+        private static IConfiguration LoadConfiguration()
         {
-        #if DEBUG
-            return new ConfigurationBuilder()
-                .AddUserSecrets(Assembly.GetExecutingAssembly())
-                .Build()
-                .GetSection("DiscordConfigurationsDebug");
-        #else
-            return new ConfigurationBuilder()
-                .AddUserSecrets(Assembly.GetExecutingAssembly())
-                .Build()
-                .GetSection("DiscordConfigurations");
-        #endif
+            var configsDirectory = FindConfigsDirectory();
+            var configurationBuilder = new ConfigurationBuilder()
+                .SetBasePath(configsDirectory)
+                .AddJsonFile("appsettings.json", optional: false, reloadOnChange: false);
+
+#if DEBUG
+            if (DevelopmentTokenIsSet(configsDirectory))
+                configurationBuilder.AddJsonFile("appsettings.Development.json", optional: true, reloadOnChange: false);
+#endif
+
+            var configuration = configurationBuilder
+                .AddUserSecrets(Assembly.GetExecutingAssembly(), optional: true)
+                .Build();
+
+            return configuration;
         }
 
-        private static string GetToken() => Secrets.GetSection("Token")?.Value ?? throw new NullReferenceException("Unable to grab token from user secrets config");
+        private static bool DevelopmentTokenIsSet(string configsDirectory)
+        {
+            var path = Path.Combine(configsDirectory, "appsettings.Development.json");
+            if (!File.Exists(path))
+                return false;
+
+            var token = new ConfigurationBuilder()
+                .AddJsonFile(path, optional: false)
+                .Build()["DiscordConfigurationsDebug:Token"];
+
+            return !string.IsNullOrWhiteSpace(token);
+        }
+
+        private static string FindConfigsDirectory()
+        {
+            foreach (var start in new[] { Directory.GetCurrentDirectory(), AppContext.BaseDirectory })
+            {
+                var directory = new DirectoryInfo(start);
+                for (var depth = 0; depth < 8 && directory != null; depth++)
+                {
+                    var candidate = Path.Combine(directory.FullName, "Configs", "appsettings.json");
+                    if (File.Exists(candidate))
+                        return Path.GetDirectoryName(candidate)!;
+
+                    directory = directory.Parent;
+                }
+            }
+
+            throw new InvalidOperationException(
+                "Не найден Configs/appsettings.json. Скопируйте Configs/appsettings.example.json в Configs/appsettings.json и укажите токен бота.");
+        }
+
+        private static string GetToken()
+        {
+#if DEBUG
+            var token = Configuration["DiscordConfigurationsDebug:Token"];
+            if (string.IsNullOrWhiteSpace(token))
+                token = Configuration["DiscordConfigurations:Token"];
+#else
+            var token = Configuration["DiscordConfigurations:Token"];
+#endif
+            if (string.IsNullOrWhiteSpace(token))
+                throw new InvalidOperationException(
+                    "Токен бота не задан. Укажите его в Configs/appsettings.json или в user secrets Visual Studio.");
+
+            return token;
+        }
     }
 }
