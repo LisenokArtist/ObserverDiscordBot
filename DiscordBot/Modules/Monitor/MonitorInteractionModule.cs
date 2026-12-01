@@ -1,10 +1,7 @@
 ﻿using Discord.Interactions;
 using Discord.WebSocket;
 using Discord;
-using Microsoft.Extensions.DependencyInjection;
-using DiscordBot.Interfaces;
 using DiscordBot.Core;
-using DiscordBot.Core.DiscordNetExtensions;
 
 namespace DiscordBot.Modules.Monitor
 {
@@ -14,20 +11,7 @@ namespace DiscordBot.Modules.Monitor
 
         public MonitorInteractionModule(CommandHandlingService handler)
         {
-            var service = handler
-                ._services
-                .GetRequiredService<InteractionServiceExtended>();
-
-            _controller = (MonitorDBController)service
-                .DiscordModules
-                .SingleOrDefault(x => { return x.Value is MonitorDBController; }).Value;
-
-            if (_controller == null)
-            {
-                var pair = CreateModules(service);
-                service.AddDiscordModule(pair);
-                _controller = (MonitorDBController)pair.Value;
-            }
+            _controller = handler._commands.GetController<MonitorDBController>();
         }
 
         #region Команды
@@ -147,13 +131,6 @@ namespace DiscordBot.Modules.Monitor
         #endregion
 
         #region Статичные
-        private static KeyValuePair<IDiscordModule, IController> CreateModules(InteractionServiceExtended serviceExtended)
-        {
-            var controller = new MonitorDBController(serviceExtended.SQLite);
-            var module = new MonitorModule(serviceExtended.Client, controller);
-            return new KeyValuePair<IDiscordModule, IController>(module, controller);
-        }
-
         /// <summary>
         /// Извлекает из унаследованных от IGuildChannel список каналов
         /// </summary>

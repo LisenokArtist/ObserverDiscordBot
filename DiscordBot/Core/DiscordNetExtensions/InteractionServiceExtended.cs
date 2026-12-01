@@ -31,5 +31,19 @@ namespace DiscordBot.Core.DiscordNetExtensions
             var pair = new KeyValuePair<IDiscordModule, IController>(module, controller);
             return AddDiscordModule(pair);
         }
+
+        public TController GetController<TController>() where TController : class, IController
+        {
+            var controller = _discordModules
+                .Select(pair => pair.Value)
+                .OfType<TController>()
+                .SingleOrDefault();
+
+            if (controller == null)
+                throw new InvalidOperationException(
+                    $"Модуль {typeof(TController).Name} не запущен. Он создаётся при старте бота.");
+
+            return controller;
+        }
     }
 }

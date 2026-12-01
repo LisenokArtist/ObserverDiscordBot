@@ -1,10 +1,7 @@
 ﻿using Discord;
 using Discord.Interactions;
 using DiscordBot.Core;
-using DiscordBot.Core.DiscordNetExtensions;
-using DiscordBot.Interfaces;
 using HtmlAgilityPack;
-using Microsoft.Extensions.DependencyInjection;
 using System.Net;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -19,20 +16,7 @@ namespace DiscordBot.Modules.Pinterest
 
         public PinterestInteractionModule(CommandHandlingService handler)
         {
-            var service = handler
-                ._services
-                .GetRequiredService<InteractionServiceExtended>();
-
-            _controller = (PinterestDBController)service
-                .DiscordModules
-                .SingleOrDefault(x => { return x.Value is PinterestDBController; }).Value;
-
-            if (_controller == null)
-            {
-                var pair = CreateModules(service);
-                service.AddDiscordModule(pair);
-                _controller = (PinterestDBController)pair.Value;
-            }
+            _controller = handler._commands.GetController<PinterestDBController>();
         }
 
         #region Команды
@@ -95,13 +79,6 @@ namespace DiscordBot.Modules.Pinterest
         #endregion
 
         #region Статичные
-        private static KeyValuePair<IDiscordModule, IController> CreateModules(InteractionServiceExtended serviceExtended)
-        {
-            var controller = new PinterestDBController(serviceExtended.SQLite);
-            var module = new PinterestModule(serviceExtended.Client, controller);
-            return new KeyValuePair<IDiscordModule, IController>(module, controller);
-        }
-
         private static readonly HttpClient Http = CreateHttpClient();
         private static readonly Regex PinIdRegex = new(@"/pin/(\d+)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 

@@ -1,0 +1,32 @@
+using Discord;
+using Discord.WebSocket;
+using DiscordBot.Core.DiscordNetExtensions;
+using DiscordBot.Modules;
+using DiscordBot.Modules.Monitor;
+using DiscordBot.Modules.Pinterest;
+using SQLite;
+
+namespace DiscordBotTests
+{
+    public class ModuleHostTests
+    {
+        [Test]
+        public void Start_CreatesMonitorAndPinterestOnce()
+        {
+            using var sqlite = new SQLiteConnection(":memory:");
+            var client = new DiscordSocketClient(new DiscordSocketConfig
+            {
+                GatewayIntents = GatewayIntents.Guilds
+            });
+            var commands = new InteractionServiceExtended(client, sqlite);
+            var host = new ModuleHost(client, sqlite, commands);
+
+            host.Start();
+            host.Start();
+
+            Assert.That(commands.GetController<MonitorDBController>(), Is.Not.Null);
+            Assert.That(commands.GetController<PinterestDBController>(), Is.Not.Null);
+            Assert.That(commands.DiscordModules, Has.Count.EqualTo(2));
+        }
+    }
+}

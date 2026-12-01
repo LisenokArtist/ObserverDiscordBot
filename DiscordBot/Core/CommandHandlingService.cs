@@ -1,7 +1,7 @@
 ﻿using Discord.Interactions;
 using Discord.WebSocket;
 using DiscordBot.Core.DiscordNetExtensions;
-using DiscordBot.Modules.Pinterest;
+using DiscordBot.Modules;
 using SQLite;
 using System.Reflection;
 
@@ -28,11 +28,11 @@ namespace DiscordBot.Core
 
         public async Task InitializeAsync()
         {
+            new ModuleHost(_client, _sqlite, _commands).Start();
+
             await _commands.AddModulesAsync(Assembly.GetEntryAssembly(), _services);
 
             _client.InteractionCreated += HandleInteraction;
-
-            EnsurePinterestModule();
 
             _commands.SlashCommandExecuted += SlashCommandExecuted;
             _commands.ContextCommandExecuted += ContextCommandExecuted;
@@ -55,20 +55,6 @@ namespace DiscordBot.Core
         {
             return Task.CompletedTask;
             //throw new NotImplementedException();
-        }
-
-        /// <summary>
-        /// Личные сообщения Pinterest должны слушаться сразу после запуска, без предварительной slash-команды.
-        /// Ветка настроек сервера в модуле при этом не меняется.
-        /// </summary>
-        private void EnsurePinterestModule()
-        {
-            if (_commands.DiscordModules.Any(pair => pair.Value is PinterestDBController))
-                return;
-
-            var controller = new PinterestDBController(_sqlite);
-            var module = new PinterestModule(_client, controller);
-            _commands.AddDiscordModule(module, controller);
         }
 
         private async Task HandleInteraction(SocketInteraction arg)
