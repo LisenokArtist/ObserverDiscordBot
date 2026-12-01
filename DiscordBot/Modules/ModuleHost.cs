@@ -1,5 +1,6 @@
 using Discord.WebSocket;
 using DiscordBot.Core.DiscordNetExtensions;
+using DiscordBot.Modules.Activity;
 using DiscordBot.Modules.Monitor;
 using DiscordBot.Modules.Pinterest;
 using SQLite;
@@ -33,6 +34,7 @@ namespace DiscordBot.Modules
         {
             EnsureMonitor();
             EnsurePinterest();
+            EnsureActivity();
         }
 
         private void EnsureMonitor()
@@ -52,6 +54,16 @@ namespace DiscordBot.Modules
 
             var repository = new PinterestRepository(_sqlite);
             var module = new PinterestModule(_client, repository, _pinterest);
+            _commands.AddDiscordModule(module, repository);
+        }
+
+        private void EnsureActivity()
+        {
+            if (HasRepository<GameActivityRepository>())
+                return;
+
+            var repository = new GameActivityRepository(_sqlite);
+            var module = new GameActivityModule(_client, repository);
             _commands.AddDiscordModule(module, repository);
         }
 

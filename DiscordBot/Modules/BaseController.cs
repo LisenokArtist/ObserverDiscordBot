@@ -18,15 +18,26 @@ namespace DiscordBot.Modules
     {
         internal BaseController(SQLiteConnection connection) : base(connection) => _connection.CreateTable<T1>();
 
-        public int Add(object body) => _connection.Insert((T1)body);
+        public int Add(object body)
+        {
+            lock (SqliteGate.Sync)
+                return _connection.Insert((T1)body);
+        }
 
         public int Update(object body)
         {
-            ((T1)body).UpdatedDate = DateTime.Now;
-            return _connection.Update((T1)body);
+            lock (SqliteGate.Sync)
+            {
+                ((T1)body).UpdatedDate = DateTime.Now;
+                return _connection.Update((T1)body);
+            }
         }
 
-        public int Remove(object body) => _connection.Delete((T1)body);
+        public int Remove(object body)
+        {
+            lock (SqliteGate.Sync)
+                return _connection.Delete((T1)body);
+        }
 
         /// <summary>
         /// Удаляет из базы указанные объекты

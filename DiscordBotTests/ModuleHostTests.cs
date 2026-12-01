@@ -2,6 +2,7 @@ using Discord;
 using Discord.WebSocket;
 using DiscordBot.Core.DiscordNetExtensions;
 using DiscordBot.Modules;
+using DiscordBot.Modules.Activity;
 using DiscordBot.Modules.Monitor;
 using DiscordBot.Modules.Pinterest;
 using SQLite;
@@ -26,7 +27,8 @@ namespace DiscordBotTests
 
             Assert.That(commands.GetRepository<MonitorRepository>(), Is.Not.Null);
             Assert.That(commands.GetRepository<PinterestRepository>(), Is.Not.Null);
-            Assert.That(commands.DiscordModules, Has.Count.EqualTo(2));
+            Assert.That(commands.GetRepository<GameActivityRepository>(), Is.Not.Null);
+            Assert.That(commands.DiscordModules, Has.Count.EqualTo(3));
         }
     }
 }
