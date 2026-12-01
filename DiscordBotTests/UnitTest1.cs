@@ -64,6 +64,33 @@ namespace DiscordBotTests
             Console.WriteLine(string.Join(Environment.NewLine, result));
         }
         
+        [Test]
+        public void ExtractDirectMessagePinLinks_FindsPinsWithoutCommands()
+        {
+            var text = "ќго, это ссылка на пин pin.it/6FbMfBaEh, и ещЄ https://ru.pinterest.com/pin/939141328529559079/ плюс https://regex101.com/";
+            var result = PinterestModule.ExtractDirectMessagePinLinks(text).ToArray();
+
+            Assert.That(result, Is.EqualTo(new[]
+            {
+                "https://pin.it/6FbMfBaEh",
+                "https://ru.pinterest.com/pin/939141328529559079/"
+            }));
+        }
+
+        [Test]
+        public async Task GetContentFromPin_Image_ReturnsOriginalFile()
+        {
+            var result = await PinterestInteractionModule.GetContentFromPin("https://ru.pinterest.com/pin/840343611753455428/");
+            Assert.That(result, Is.EqualTo("https://i.pinimg.com/originals/3a/56/f6/3a56f6a8e53e29bd2476f5dae47a68a7.jpg"));
+        }
+
+        [Test]
+        public async Task GetContentFromPin_Video_ReturnsMp4()
+        {
+            var result = await PinterestInteractionModule.GetContentFromPin("https://ru.pinterest.com/pin/192880796535394380/");
+            Assert.That(result, Is.EqualTo("https://v1.pinimg.com/videos/mc/720p/e6/45/27/e6452782f0e3c253a6803ca2212e5bca.mp4"));
+        }
+
         [TestCase(arguments: ["https://v1.pinimg.com/videos/iht/720p/e6/45/27/e6452782f0e3c253a6803ca2212e5bca.mp4"])] 
         [TestCase(arguments: ["https://v1.pinimg.com/videos/mc/720p/e6/45/27/e6452782f0e3c253a6803ca2212e5bca.mp4"])]
         public async Task ValidateLinkTest(string url)

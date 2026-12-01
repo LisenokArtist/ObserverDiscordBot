@@ -17,6 +17,19 @@ namespace DiscordBot.Modules.Pinterest
 
         private async Task MessageReceived(SocketMessage message)
         {
+            if (message.Channel is SocketDMChannel)
+            {
+                try
+                {
+                    await TryReplyInDirectMessage(message);
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine(ex);
+                }
+                return;
+            }
+
             var channel = message.Channel as SocketGuildChannel;
             if (channel == null) return;
 
@@ -39,7 +52,59 @@ namespace DiscordBot.Modules.Pinterest
             }
         }
 
+        /// <summary>
+        /// В личном сообщении отвечает прямой ссылкой на медиа. Настройки сервера здесь не читаются.
+        /// </summary>
+        private async Task TryReplyInDirectMessage(SocketMessage message)
+        {
+            if (message.Author.IsBot || string.IsNullOrWhiteSpace(message.Content))
+                return;
+
+            var links = ExtractDirectMessagePinLinks(message.Content).ToList();
+            if (links.Count == 0)
+                return;
+
+            var media = new List<string>();
+            foreach (var link in links)
+            {
+                try
+                {
+                    var parsed = await PinterestInteractionModule.GetContentFromPin(link);
+                    if (!string.IsNullOrEmpty(parsed))
+                        media.Add(parsed);
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine(ex);
+                }
+            }
+
+            var text = media.Count > 0
+                ? string.Join(Environment.NewLine, media)
+                : "Не удалось разобрать ссылку Pinterest.";
+
+            await message.Channel.SendMessageAsync(
+                text: text,
+                messageReference: new Discord.MessageReference(message.Id));
+        }
+
         #region Статичные
+        /// <summary>
+        /// Ссылки на пин в тексте личного сообщения: pin.it и /pin/{id}, со схемой и без неё.
+        /// </summary>
+        public static IEnumerable<string> ExtractDirectMessagePinLinks(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+                return Enumerable.Empty<string>();
+
+            const string pattern = @"(?<![\w-])(?:https?://)?(?:[\w-]+\.)*pinterest\.[^\s/]+/pin/\d+/?|(?<![\w-])(?:https?://)?pin\.it/[\w-]+";
+            return Regex.Matches(text, pattern, RegexOptions.IgnoreCase)
+                .Select(match => match.Value.StartsWith("http", StringComparison.OrdinalIgnoreCase)
+                    ? match.Value
+                    : "https://" + match.Value)
+                .Distinct();
+        }
+
         public static async Task<IEnumerable<string>> ModifyPinterestLinks(IEnumerable<string> urls)
         {
             var result = new List<string>();
