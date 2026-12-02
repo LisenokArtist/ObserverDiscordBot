@@ -392,19 +392,24 @@ namespace DiscordBot.Modules.Pinterest
 
         private static async Task<string> ModifyAndValidateVideoLink(HttpClient client, string url)
         {
+            // У части плейлистов перед расширением стоит версия (_v2). Файл mp4 называется без неё.
+            var withoutVersion = Regex.Replace(url, @"_v\d+(?=\.m3u8)", "", RegexOptions.IgnoreCase);
+            var sources = withoutVersion.Equals(url, StringComparison.OrdinalIgnoreCase)
+                ? new[] { url }
+                : new[] { withoutVersion, url };
             var tuples = new List<(string, string, string)>()
             {
                 ("iht", "720p", ".mp4"),
                 ("iht", "expMp4", "_720w.mp4"),
                 ("mc", "720p", ".mp4"),
             };
-            foreach (var t in tuples)
+            foreach (var source in sources)
             {
-                var newUrl = url.Replace("iht", t.Item1).Replace("hls", t.Item2).Replace(".m3u8", t.Item3);
-                var isSuccess = await ValidateLink(client, newUrl);
-                if (isSuccess)
+                foreach (var t in tuples)
                 {
-                    return newUrl;
+                    var newUrl = source.Replace("iht", t.Item1).Replace("hls", t.Item2).Replace(".m3u8", t.Item3);
+                    if (await ValidateLink(client, newUrl))
+                        return newUrl;
                 }
             }
             throw new NotImplementedException();
