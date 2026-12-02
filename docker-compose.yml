@@ -3,6 +3,8 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      args:
+        BUILD_CONFIGURATION: ${BUILD_CONFIGURATION:-Debug}
     restart: unless-stopped
     volumes:
       - ./Configs:/app/Configs:ro
