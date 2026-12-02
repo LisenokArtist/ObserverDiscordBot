@@ -78,10 +78,17 @@ namespace DiscordBotTests
         }
 
         [Test]
-        public async Task GetContentFromPin_Image_ReturnsOriginalFile()
+        public async Task GetContentFromPin_StoryPinWithDirectMp4_ReturnsMp4()
         {
             var result = await PinterestParser.GetContentFromPin("https://ru.pinterest.com/pin/840343611753455428/");
-            Assert.That(result, Is.EqualTo("https://i.pinimg.com/originals/3a/56/f6/3a56f6a8e53e29bd2476f5dae47a68a7.jpg"));
+            Assert.That(result, Is.EqualTo("https://v1.pinimg.com/videos/iht/720p/7e/1f/d5/7e1fd58fb1f3e00864e7a49e3621bb5d.mp4"));
+        }
+
+        [Test]
+        public async Task GetContentFromPin_StoryPinVideo_ReturnsMp4InsteadOfPreview()
+        {
+            var result = await PinterestParser.GetContentFromPin("https://pin.it/6sx3rTrks");
+            Assert.That(result, Is.EqualTo("https://v1.pinimg.com/videos/iht/expMp4/aa/ec/52/aaec5285fb57c01b41ccc80bbe86bda4_720w.mp4"));
         }
 
         [Test]

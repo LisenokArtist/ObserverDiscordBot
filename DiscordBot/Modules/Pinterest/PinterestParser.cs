@@ -104,7 +104,7 @@ namespace DiscordBot.Modules.Pinterest
             var pinId = ExtractPinId(finalUrl) ?? ExtractPinId(url);
             if (pinId != null && TryReadPin(html, pinId, out var pin))
             {
-                var video = ReadVideoUrl(pin);
+                var video = ReadVideoUrl(pin) ?? ReadStoryPinVideoUrl(pin);
                 if (!string.IsNullOrEmpty(video))
                 {
                     if (IsPlayableMp4(video))
@@ -234,18 +234,61 @@ namespace DiscordBot.Modules.Pinterest
         {
             if (!pin.TryGetProperty("videos", out var videos) || videos.ValueKind != JsonValueKind.Object)
                 return null;
-            if (!videos.TryGetProperty("videoList", out var list) || list.ValueKind != JsonValueKind.Object)
+            if (!videos.TryGetProperty("videoList", out var list))
                 return null;
 
             string? playlist = null;
+            return SelectVideoUrl(list, ref playlist) ?? playlist;
+        }
+
+        /// <summary>
+        /// У idea pin ролик лежит в storyPinData, а поле videos пустое. Там часто только HLS.
+        /// </summary>
+        private static string? ReadStoryPinVideoUrl(JsonElement pin)
+        {
+            if (!pin.TryGetProperty("storyPinData", out var story) || story.ValueKind != JsonValueKind.Object)
+                return null;
+            if (!story.TryGetProperty("pages", out var pages) || pages.ValueKind != JsonValueKind.Array)
+                return null;
+
+            string? playlist = null;
+            foreach (var page in pages.EnumerateArray())
+            {
+                if (!page.TryGetProperty("blocks", out var blocks) || blocks.ValueKind != JsonValueKind.Array)
+                    continue;
+
+                foreach (var block in blocks.EnumerateArray())
+                {
+                    if (!block.TryGetProperty("videoDataV2", out var videoData) || videoData.ValueKind != JsonValueKind.Object)
+                        continue;
+
+                    foreach (var listName in new[] { "videoList720P", "videoList", "v_hlsv4_video_list", "videoListMobile" })
+                    {
+                        if (!videoData.TryGetProperty(listName, out var list))
+                            continue;
+
+                        var direct = SelectVideoUrl(list, ref playlist);
+                        if (!string.IsNullOrEmpty(direct))
+                            return direct;
+                    }
+                }
+            }
+
+            return playlist;
+        }
+
+        private static string? SelectVideoUrl(JsonElement list, ref string? playlist)
+        {
+            if (list.ValueKind != JsonValueKind.Object)
+                return null;
+
             foreach (var name in new[] { "v720P", "vHLSV4", "vHLSV3MOBILE" })
             {
                 if (!TryGetDetailUrl(list, name, out var url))
                     continue;
                 if (IsPlayableMp4(url))
                     return url;
-                if (playlist == null && url.Contains(".m3u8", StringComparison.OrdinalIgnoreCase))
-                    playlist = url;
+                RememberPlaylist(url, ref playlist);
             }
 
             foreach (var property in list.EnumerateObject())
@@ -257,11 +300,16 @@ namespace DiscordBot.Modules.Pinterest
                     continue;
                 if (IsPlayableMp4(url))
                     return url;
-                if (playlist == null && url.Contains(".m3u8", StringComparison.OrdinalIgnoreCase))
-                    playlist = url;
+                RememberPlaylist(url, ref playlist);
             }
 
-            return playlist;
+            return null;
+        }
+
+        private static void RememberPlaylist(string url, ref string? playlist)
+        {
+            if (playlist == null && url.Contains(".m3u8", StringComparison.OrdinalIgnoreCase))
+                playlist = url;
         }
 
         private static bool TryGetDetailUrl(JsonElement list, string name, out string url)
