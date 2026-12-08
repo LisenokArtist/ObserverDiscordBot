@@ -99,6 +99,13 @@ namespace DiscordBotTests
         }
 
         [Test]
+        public async Task GetContentFromPin_ShortLinkSentToHomepage_ReturnsPinImage()
+        {
+            var result = await PinterestParser.GetContentFromPin("https://pin.it/4jiUqtowc");
+            Assert.That(result, Is.EqualTo("https://i.pinimg.com/originals/53/02/fb/5302fb75e70c1a41f728acce302ba537.jpg"));
+        }
+
+        [Test]
         public async Task GetContentFromPin_LowerResolutionStoryPin_ReturnsHighestMp4()
         {
             var result = await PinterestParser.GetContentFromPin("https://pin.it/3i0FBHKbH");

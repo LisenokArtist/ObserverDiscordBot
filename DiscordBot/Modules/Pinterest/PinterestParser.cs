@@ -58,14 +58,15 @@ namespace DiscordBot.Modules.Pinterest
         }
 
         #region Статичные
-        private static readonly HttpClient Http = CreateHttpClient();
+        private static readonly HttpClient Http = CreateHttpClient(followRedirects: true);
+        private static readonly HttpClient PageHttp = CreateHttpClient(followRedirects: false);
         private static readonly Regex PinIdRegex = new(@"/pin/(\d+)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
-        private static HttpClient CreateHttpClient()
+        private static HttpClient CreateHttpClient(bool followRedirects)
         {
             var client = new HttpClient(new HttpClientHandler
             {
-                AllowAutoRedirect = true,
+                AllowAutoRedirect = followRedirects,
                 AutomaticDecompression = DecompressionMethods.All
             })
             {
@@ -90,9 +91,9 @@ namespace DiscordBot.Modules.Pinterest
             if (!url.StartsWith("http", StringComparison.OrdinalIgnoreCase))
                 url = "https://" + url.TrimStart('/');
 
-            using var response = await Http.GetAsync(url);
-            var finalUrl = response.RequestMessage?.RequestUri?.AbsoluteUri ?? url;
-            if (!response.IsSuccessStatusCode)
+            var loaded = await LoadPinPageAsync(url);
+            var finalUrl = loaded.PageUrl;
+            if (string.IsNullOrEmpty(loaded.Html))
             {
                 var fromOEmbed = await TryOEmbed(finalUrl);
                 if (!string.IsNullOrEmpty(fromOEmbed))
@@ -100,8 +101,8 @@ namespace DiscordBot.Modules.Pinterest
                 throw new InvalidOperationException(FailureText);
             }
 
-            var html = await response.Content.ReadAsStringAsync();
-            var pinId = ExtractPinId(finalUrl) ?? ExtractPinId(url);
+            var html = loaded.Html;
+            var pinId = loaded.PinId ?? ExtractPinId(finalUrl) ?? ExtractPinId(url);
             if (pinId != null && TryReadPin(html, pinId, out var pin))
             {
                 var video = await ResolvePlayableVideo(ReadVideoUrl(pin) ?? ReadStoryPinVideoUrl(pin));
@@ -129,6 +130,57 @@ namespace DiscordBot.Modules.Pinterest
                 return thumbnail;
 
             throw new InvalidOperationException(FailureText);
+        }
+
+        /// <summary>
+        /// У части коротких ссылок /sent/ уходит на главную с логотипом. Номер пина уже есть в цепочке, поэтому открываем обычную страницу пина.
+        /// </summary>
+        private static async Task<(string Html, string PageUrl, string? PinId)> LoadPinPageAsync(string url)
+        {
+            var current = url;
+            string? pinId = ExtractPinId(url);
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (var hop = 0; hop < 8; hop++)
+            {
+                if (!seen.Add(current))
+                    break;
+
+                using var response = await PageHttp.GetAsync(current);
+                if ((int)response.StatusCode is >= 300 and < 400 && response.Headers.Location is Uri location)
+                {
+                    var next = ResolveRedirect(current, location);
+                    pinId ??= ExtractPinId(next);
+                    if (pinId != null && IsServiceErrorPage(next))
+                        next = "https://www.pinterest.com/pin/" + pinId + "/";
+                    current = next;
+                    continue;
+                }
+
+                if (!response.IsSuccessStatusCode)
+                    return (string.Empty, current, pinId);
+
+                var html = await response.Content.ReadAsStringAsync();
+                pinId ??= ExtractPinId(current);
+                return (html, current, pinId);
+            }
+
+            throw new InvalidOperationException(FailureText);
+        }
+
+        private static string ResolveRedirect(string current, Uri location)
+        {
+            var next = location.IsAbsoluteUri ? location : new Uri(new Uri(current), location);
+            return next.AbsoluteUri;
+        }
+
+        private static bool IsServiceErrorPage(string url)
+        {
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
+                return false;
+            if (uri.Query.Contains("show_error", StringComparison.OrdinalIgnoreCase))
+                return true;
+            var path = uri.AbsolutePath;
+            return path.Length == 0 || path == "/";
         }
 
         private static string? ExtractPinId(string url)
