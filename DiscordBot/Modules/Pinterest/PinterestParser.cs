@@ -104,28 +104,20 @@ namespace DiscordBot.Modules.Pinterest
             var pinId = ExtractPinId(finalUrl) ?? ExtractPinId(url);
             if (pinId != null && TryReadPin(html, pinId, out var pin))
             {
-                var video = ReadVideoUrl(pin) ?? ReadStoryPinVideoUrl(pin);
+                var video = await ResolvePlayableVideo(ReadVideoUrl(pin) ?? ReadStoryPinVideoUrl(pin));
                 if (!string.IsNullOrEmpty(video))
-                {
-                    if (IsPlayableMp4(video))
-                        return video;
-
-                    if (video.Contains(".m3u8", StringComparison.OrdinalIgnoreCase))
-                    {
-                        try
-                        {
-                            return await ModifyAndValidateVideoLink(Http, video);
-                        }
-                        catch (Exception ex)
-                        {
-                            Console.WriteLine(ex);
-                        }
-                    }
-                }
+                    return video;
 
                 var image = ReadImageUrl(pin);
                 if (!string.IsNullOrEmpty(image))
                     return image;
+            }
+
+            if (pinId != null && TryReadResourcePin(html, pinId, out var resourcePin))
+            {
+                var resourceVideo = await ResolvePlayableVideo(ReadResourceVideoUrl(resourcePin));
+                if (!string.IsNullOrEmpty(resourceVideo))
+                    return resourceVideo;
             }
 
             var fromHtml = ReadHtmlImage(html);
@@ -228,6 +220,74 @@ namespace DiscordBot.Modules.Pinterest
             }
 
             return null;
+        }
+
+        /// <summary>
+        /// Страница closeup кладёт пин в словарь pins, а не в v3GetPinQueryv2.
+        /// Список роликов там называется video_list.
+        /// </summary>
+        private static bool TryReadResourcePin(string html, string pinId, out JsonElement pin)
+        {
+            pin = default;
+            var marker = "\"pins\":{\"" + pinId + "\":";
+            var from = 0;
+            while (true)
+            {
+                var index = html.IndexOf(marker, from, StringComparison.Ordinal);
+                if (index < 0)
+                    return false;
+
+                var start = index + marker.Length;
+                if (start < html.Length && html[start] == '{')
+                {
+                    var json = ReadJsonObject(html, start);
+                    if (json != null)
+                    {
+                        try
+                        {
+                            using var document = JsonDocument.Parse(json);
+                            pin = document.RootElement.Clone();
+                            return true;
+                        }
+                        catch (JsonException)
+                        {
+                        }
+                    }
+                }
+
+                from = index + marker.Length;
+            }
+        }
+
+        private static string? ReadResourceVideoUrl(JsonElement pin)
+        {
+            if (!pin.TryGetProperty("videos", out var videos) || videos.ValueKind != JsonValueKind.Object)
+                return null;
+            if (!videos.TryGetProperty("video_list", out var list))
+                return null;
+
+            string? playlist = null;
+            return SelectVideoUrl(list, ref playlist) ?? playlist;
+        }
+
+        private static async Task<string?> ResolvePlayableVideo(string? video)
+        {
+            if (string.IsNullOrEmpty(video))
+                return null;
+            if (IsPlayableMp4(video))
+                return video;
+            if (!video.Contains(".m3u8", StringComparison.OrdinalIgnoreCase))
+                return null;
+
+            try
+            {
+                return await ModifyAndValidateVideoLink(Http, video);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine(ex);
+                return null;
+            }
         }
 
         private static string? ReadVideoUrl(JsonElement pin)
@@ -393,26 +453,59 @@ namespace DiscordBot.Modules.Pinterest
         private static async Task<string> ModifyAndValidateVideoLink(HttpClient client, string url)
         {
             // У части плейлистов перед расширением стоит версия (_v2). Файл mp4 называется без неё.
+            // Верхняя дорожка бывает ниже 720, тогда _720w.mp4 не существует.
             var withoutVersion = Regex.Replace(url, @"_v\d+(?=\.m3u8)", "", RegexOptions.IgnoreCase);
             var sources = withoutVersion.Equals(url, StringComparison.OrdinalIgnoreCase)
                 ? new[] { url }
                 : new[] { withoutVersion, url };
-            var tuples = new List<(string, string, string)>()
-            {
-                ("iht", "720p", ".mp4"),
-                ("iht", "expMp4", "_720w.mp4"),
-                ("mc", "720p", ".mp4"),
-            };
+            var candidates = new List<string>();
+            var fromPlaylist = await BuildMp4FromPlaylist(client, url, withoutVersion);
+            if (!string.IsNullOrEmpty(fromPlaylist))
+                candidates.Add(fromPlaylist);
+
             foreach (var source in sources)
             {
-                foreach (var t in tuples)
-                {
-                    var newUrl = source.Replace("iht", t.Item1).Replace("hls", t.Item2).Replace(".m3u8", t.Item3);
-                    if (await ValidateLink(client, newUrl))
-                        return newUrl;
-                }
+                candidates.Add(RewriteVideoUrl(source, "iht", "720p", ".mp4"));
+                foreach (var suffix in new[] { "_720w.mp4", "_540w.mp4", "_360w.mp4", "_240w.mp4" })
+                    candidates.Add(RewriteVideoUrl(source, "iht", "expMp4", suffix));
+                candidates.Add(RewriteVideoUrl(source, "mc", "720p", ".mp4"));
             }
+
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var candidate in candidates)
+            {
+                if (!seen.Add(candidate))
+                    continue;
+                if (await ValidateLink(client, candidate))
+                    return candidate;
+            }
+
             throw new NotImplementedException();
+        }
+
+        private static async Task<string?> BuildMp4FromPlaylist(HttpClient client, string playlistUrl, string withoutVersion)
+        {
+            using var response = await client.GetAsync(playlistUrl);
+            if (!response.IsSuccessStatusCode)
+                return null;
+
+            var body = await response.Content.ReadAsStringAsync();
+            var bestWidth = 0;
+            foreach (Match match in Regex.Matches(body, @"_(\d+)w\.m3u8", RegexOptions.IgnoreCase))
+            {
+                if (int.TryParse(match.Groups[1].Value, out var width) && width > bestWidth)
+                    bestWidth = width;
+            }
+
+            if (bestWidth == 0)
+                return null;
+
+            return RewriteVideoUrl(withoutVersion, "iht", "expMp4", $"_{bestWidth}w.mp4");
+        }
+
+        private static string RewriteVideoUrl(string url, string cdn, string folder, string extension)
+        {
+            return url.Replace("iht", cdn).Replace("hls", folder).Replace(".m3u8", extension);
         }
 
         public static async Task<bool> ValidateLink(HttpClient client, string url)
